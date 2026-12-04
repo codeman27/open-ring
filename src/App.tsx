@@ -262,18 +262,6 @@ export function App() {
           </div>
           {ring && (
             <div class="top-actions">
-              <div class="segmented temp-unit" role="group" aria-label="Temperature unit">
-                {(['C', 'F'] as const).map((u) => (
-                  <button
-                    key={u}
-                    class={tempUnit === u ? 'active' : ''}
-                    aria-pressed={tempUnit === u}
-                    onClick={() => setTempUnit(u)}
-                  >
-                    °{u}
-                  </button>
-                ))}
-              </div>
               <button
                 class={`pill ${connected ? 'pill-live' : ''} ${tab === 'ring' ? 'active' : ''}`}
                 title={`Ring settings · synced ${fmtAgo(sync?.lastSyncUnix)}`}
@@ -336,7 +324,7 @@ export function App() {
         {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => setTab('sleep')} tempUnit={tempUnit} />}
         {ring && tab === 'sleep' && <SleepTab summary={summary} />}
         {ring && tab === 'exercise' && <ExerciseTab summary={summary} />}
-        {ring && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} />}
+        {ring && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} onTempUnitChange={setTempUnit} />}
         {ring && tab === 'ring' && (
           <RingTab ring={ring} sync={sync} battery={battery} connected={connected} run={run} disabled={disabled} onChange={refresh} />
         )}
@@ -782,7 +770,7 @@ const TREND_DEFS: { title: string; Icon: MetricDef['Icon']; color: string; hex: 
   { title: 'Skin temperature', Icon: ThermometerIcon, color: 'var(--temp)', hex: '#ffb86b', unit: '°C', digits: 2, pick: (n) => n.skinTemp },
 ];
 
-function Trends({ summary, tempUnit }: { summary: Summary | null; tempUnit: TempUnit }) {
+function Trends({ summary, tempUnit, onTempUnitChange }: { summary: Summary | null; tempUnit: TempUnit; onTempUnitChange: (u: TempUnit) => void }) {
   const [range, setRange] = useState<7 | 14 | 30>(14);
   const nights = (summary?.nights ?? []).slice(-range);
   if (nights.length < 2) {
@@ -828,6 +816,20 @@ function Trends({ summary, tempUnit }: { summary: Summary | null; tempUnit: Temp
               </span>
             }
           >
+            {isTemp && (
+              <div class="segmented temp-unit" role="group" aria-label="Temperature unit">
+                {(['C', 'F'] as const).map((u) => (
+                  <button
+                    key={u}
+                    class={tempUnit === u ? 'active' : ''}
+                    aria-pressed={tempUnit === u}
+                    onClick={() => onTempUnitChange(u)}
+                  >
+                    °{u}
+                  </button>
+                ))}
+              </div>
+            )}
             <AreaChart points={pts} color={t.hex} height={110} xLabels={xLabels} />
             {avg !== undefined && (
               <p class="muted small">

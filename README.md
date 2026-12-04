@@ -99,7 +99,7 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
 
 - Sync only runs while the app is open (no background sync).
 - Chrome may show the device picker once per app launch.
-- Skin temperature is shown in °C or °F (selector in the header, persisted across views); internal data and scores stay in Celsius. Absolute temperatures (including the baseline average) convert as F = C × 9/5 + 32; temperature differences/deltas convert as × 9/5.
+- Skin temperature is shown in °C or °F (selector in the Skin temperature card in Trends, persisted across views); internal data and scores stay in Celsius. Absolute temperatures (including the baseline average) convert as F = C × 9/5 + 32; temperature differences/deltas convert as × 9/5.
 - Readiness, Sleep and Activity scores are on-device estimates (`src/scores.ts`), not
   Oura's proprietary models. They use the combiner weights recovered in
   `open_oura/docs/algorithms/score-weights.md`. Sleep uses Oura's seven
