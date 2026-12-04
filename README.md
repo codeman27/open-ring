@@ -107,6 +107,9 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
   bed, timing, regularity and SpO2. Baseline-relative
   contributors (resting HR, HRV, temperature) are left out until 3+ prior nights
   exist, and the score is marked as an estimate until then.
+- The Sleep tab's seven-day trends end on the selected night. Sleep duration uses
+  staged sleep when available and otherwise shows time in bed; the duration chart
+  uses an eight-hour reference goal.
 - Workouts are detected on-device (Oura classifies them in its cloud): at least
   10 minutes of MET ≥ 3 outside bedtime. Activity types (Pickleball, Walking, …)
   come from your own tags: new workouts are suggested the label of the most

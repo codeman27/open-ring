@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { AreaChart } from './charts';
-import { ChevronIcon, HeartIcon, MoonIcon, WaveIcon } from './icons';
+import { ChevronIcon, MoonIcon, WaveIcon } from './icons';
 import { sleepScore, tier } from './scores';
+import { durationTrendColor, scoreTrendColor, weeklySleepTrend, type SleepTrendDay, type TrendColor } from './sleep-trends';
 import { EPOCH_S, dayKey, type Night, type Stage, type Summary } from './timeline';
 
 const STAGES: { key: Stage; label: string; color: string; row: number }[] = [
@@ -14,7 +15,11 @@ const STAGE = Object.fromEntries(STAGES.map((s) => [s.key, s])) as Record<Stage,
 const PAST_NIGHTS = 14;
 
 const fmtClock = (unix?: number) => (unix ? new Date(unix * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '–');
-const fmtMin = (m?: number) => (m === undefined ? '–' : `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`);
+const fmtMin = (m?: number) => {
+  if (m === undefined) return '–';
+  const minutes = Math.round(m);
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+};
 
 const minutesOf = (n: Night, s: Stage) =>
   n.stageStats ? { deep: n.stageStats.deepMin, light: n.stageStats.lightMin, rem: n.stageStats.remMin, awake: n.stageStats.awakeMin }[s] : 0;
@@ -93,14 +98,59 @@ function StageBar({ night }: { night: Night }) {
   );
 }
 
+function WeeklyTrend({ days, metric }: { days: SleepTrendDay[]; metric: 'score' | 'duration' }) {
+  const isScore = metric === 'score';
+  const values = days.map((day) => day[metric]);
+  const present = values.filter((value): value is number => value !== undefined);
+  const selected = values[6];
+  const colorFor = isScore ? scoreTrendColor : durationTrendColor;
+  const min = isScore ? Math.min(40, ...present) : Math.min(360, ...present);
+  const max = isScore ? Math.max(100, ...present) : Math.max(540, ...present);
+  const x = (index: number) => 8 + index * 24;
+  const y = (value: number) => 8 + (1 - (value - min) / (max - min)) * 64;
+  const colors: Record<TrendColor, string> = { green: '#5be3a0', blue: '#62caff', yellow: '#ffd166' };
+  const label = selected === undefined ? 'No data' : isScore
+    ? ({ good: 'Good', fair: 'Fair', low: 'Low' } as const)[tier(selected)]
+    : days[6].inBed ? 'Time in bed' : selected >= 480 ? 'Goal met' : 'Below goal';
+  const description = days.map((day, i) => {
+    const value = values[i];
+    return `${day.key}: ${value === undefined ? 'no data' : isScore ? value : `${fmtMin(value)}${day.inBed ? ' in bed' : ' asleep'}`}`;
+  }).join(', ');
+
+  return (
+    <section class="sleep-trend-card">
+      <h2>{isScore ? 'Sleep score' : 'Sleep duration'}</h2>
+      <div class="sleep-trend-value">{selected === undefined ? '–' : isScore ? selected : fmtMin(selected)}</div>
+      <svg class="sleep-trend-plot" viewBox="0 0 160 80" preserveAspectRatio="none" role="img" aria-label={`${isScore ? 'Sleep score' : 'Sleep duration'} over seven days: ${description}`}>
+        <rect x="0" y={y(isScore ? 100 : max)} width="160" height={y(isScore ? 75 : 480) - y(isScore ? 100 : max)} rx="5" fill="rgba(91, 227, 160, 0.1)" />
+        <rect x="0" y={y(isScore ? 75 : 480)} width="160" height={y(isScore ? 60 : 420) - y(isScore ? 75 : 480)} fill="rgba(98, 202, 255, 0.08)" />
+        <rect x="0" y={y(isScore ? 60 : 420)} width="160" height={y(min) - y(isScore ? 60 : 420)} rx="5" fill="rgba(255, 209, 102, 0.08)" />
+        {values.map((value, i) => value !== undefined && i > 0 && values[i - 1] !== undefined && (
+          <line key={`line-${days[i].key}`} x1={x(i - 1)} y1={y(values[i - 1]!)} x2={x(i)} y2={y(value)} stroke={colors[colorFor(value)]} stroke-width="2.5" vector-effect="non-scaling-stroke" />
+        ))}
+        {values.map((value, i) => value !== undefined && (
+          <circle key={days[i].key} cx={x(i)} cy={y(value)} r="4" fill={colors[colorFor(value)]} stroke="#101522" stroke-width="2" vector-effect="non-scaling-stroke" />
+        ))}
+      </svg>
+      <div class="sleep-trend-days" aria-hidden="true">
+        {days.map((day, i) => {
+          const [year, month, date] = day.key.split('-').map(Number);
+          return <span key={day.key} class={i === 6 ? 'selected' : ''}>{new Date(year, month - 1, date, 12).toLocaleDateString([], { weekday: 'short' }).slice(0, 1)}</span>;
+        })}
+      </div>
+      <span class={`sleep-trend-badge ${selected === undefined ? '' : colorFor(selected)}`}>{label}</span>
+      {!isScore && <span class="sleep-trend-note">8h goal{days.some((day) => day.inBed) ? ' · Some values are time in bed' : ''}</span>}
+    </section>
+  );
+}
+
 function NightDetail({ night, nightsUpTo }: { night: Night; nightsUpTo: Night[] }) {
   const score = useMemo(() => sleepScore(nightsUpTo), [nightsUpTo]);
   const st = night.stageStats;
   const inBedMin = night.sleepHours !== undefined ? night.sleepHours * 60 : undefined;
-  const hr = (night.hrSeries ?? []).map((p) => ({ x: p.unix, y: p.bpm }));
   const hrv = (night.hrvSeries ?? []).map((p) => ({ x: p.unix, y: p.ms }));
-  const from = night.bedtimeStart ?? hr[0]?.x ?? 0;
-  const to = night.bedtimeEnd ?? hr.at(-1)?.x ?? 0;
+  const from = night.bedtimeStart ?? hrv[0]?.x ?? 0;
+  const to = night.bedtimeEnd ?? hrv.at(-1)?.x ?? 0;
   const ticks = from && to ? hourTicks(from, to) : [];
 
   return (
@@ -189,22 +239,6 @@ function NightDetail({ night, nightsUpTo }: { night: Night; nightsUpTo: Night[] 
       <section class="card">
         <div class="card-head">
           <h2>
-            <span class="card-icon" style={{ color: 'var(--hr)' }}>
-              <HeartIcon size={18} />
-            </span>
-            Heart rate
-          </h2>
-          <span class="big-inline">
-            {night.lowestHr ?? '–'}
-            <small>bpm lowest</small>
-          </span>
-        </div>
-        <AreaChart points={hr} color="#ff7a8a" height={120} xLabels={ticks} emptyText="No overnight heart rate recorded for this night." />
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>
             <span class="card-icon" style={{ color: 'var(--hrv)' }}>
               <WaveIcon size={18} />
             </span>
@@ -227,6 +261,7 @@ export function SleepTab({ summary }: { summary: Summary | null }) {
   const idx = key ? nights.findIndex((n) => n.key === key) : nights.length - 1;
   const night = nights[idx];
   const nightsUpTo = useMemo(() => nights.slice(0, idx + 1), [nights, idx]);
+  const weekly = useMemo(() => night ? weeklySleepTrend(nights, night.key) : [], [nights, night]);
   useEffect(() => window.scrollTo(0, 0), [key]);
 
   if (!night) {
@@ -244,6 +279,10 @@ export function SleepTab({ summary }: { summary: Summary | null }) {
   const past = nights.slice(-PAST_NIGHTS).reverse();
   return (
     <>
+      <div class="sleep-trends">
+        <WeeklyTrend days={weekly} metric="score" />
+        <WeeklyTrend days={weekly} metric="duration" />
+      </div>
       <div class="night-nav">
         <button class="icon-btn" disabled={idx <= 0} onClick={() => setKey(nights[idx - 1].key)} aria-label="Previous night">
           <ChevronIcon size={18} class="flip" />

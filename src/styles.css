@@ -1436,6 +1436,76 @@ input:not([type='checkbox']) {
 
 /* ------------------------------------------------------------- sleep */
 
+.sleep-trends {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sleep-trend-card {
+  min-width: 0;
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(15, 20, 33, 0.9);
+}
+
+.sleep-trend-card h2 {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.sleep-trend-value {
+  margin: 5px 0 10px;
+  font-size: clamp(1.45rem, 6vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sleep-trend-plot {
+  display: block;
+  width: 100%;
+  height: 80px;
+}
+
+.sleep-trend-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.sleep-trend-days .selected {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.sleep-trend-badge {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+.sleep-trend-badge.green { color: #5be3a0; background: rgba(91, 227, 160, 0.14); }
+.sleep-trend-badge.blue { color: #62caff; background: rgba(98, 202, 255, 0.14); }
+.sleep-trend-badge.yellow { color: #ffd166; background: rgba(255, 209, 102, 0.14); }
+
+.sleep-trend-note {
+  display: block;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
 button.pill {
   border: 0;
   cursor: pointer;
