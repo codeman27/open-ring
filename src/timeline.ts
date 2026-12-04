@@ -105,6 +105,24 @@ export function dayKey(unix: number): string {
 /** Nights are filed under the morning you woke up (sleep shifted forward 6 h). */
 export const nightKey = (unix: number) => dayKey(unix + 6 * 3600);
 
+/** Nights up to and including the current night (keyed to `todayKey`); empty when none exists. */
+export function currentNights(nights: Night[], todayKey: string): Night[] {
+  const idx = nights.findIndex((n) => n.key === todayKey);
+  return idx >= 0 ? nights.slice(0, idx + 1) : [];
+}
+
+/** True when the night carries any actual sleep data (bedtime, sleep hours, or hypnogram). */
+export function hasSleepData(n: Night | undefined): boolean {
+  if (!n) return false;
+  return n.bedtimeStart !== undefined || n.bedtimeEnd !== undefined || n.sleepHours !== undefined || n.stages !== undefined || n.stageStats !== undefined;
+}
+
+/** The current night, or undefined when it carries no actual sleep data. */
+export function currentNight(nights: Night[], todayKey: string): Night | undefined {
+  const n = currentNights(nights, todayKey).at(-1);
+  return hasSleepData(n) ? n : undefined;
+}
+
 /** Oura's in-app "SpO2 simple" curve for gen4 hardware (docs/spo2-calibration.md). */
 export function spo2FromR(r: number): number {
   const v = -13.4 * r * r - 5.1 * r + 105.2;

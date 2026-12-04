@@ -5,7 +5,7 @@
  * matured personal baseline, they are approximated or left out and the
  * remaining weights renormalized.
  */
-import { baseline, type Day, type Night } from './timeline';
+import { baseline, hasSleepData, type Day, type Night } from './timeline';
 
 export interface Contributor {
   label: string;
@@ -88,7 +88,7 @@ function stagedSleepScore(night: Night): ScoreResult | undefined {
 
 export function sleepScore(nights: Night[]): ScoreResult | undefined {
   const night = nights.at(-1);
-  if (!night) return undefined;
+  if (!night || !hasSleepData(night)) return undefined;
   const staged = stagedSleepScore(night);
   if (staged) return staged;
   if (night.sleepHours === undefined) return undefined;
@@ -114,7 +114,7 @@ export function sleepScore(nights: Night[]): ScoreResult | undefined {
 
 export function readinessScore(nights: Night[], days: Day[], goalHours = 8): ScoreResult | undefined {
   const night = nights.at(-1);
-  if (!night) return undefined;
+  if (!night || !hasSleepData(night)) return undefined;
   const out: Contributor[] = [];
   let provisional = false;
 

@@ -1677,3 +1677,31 @@ button.pill.active {
   font-size: 0.7rem;
   color: var(--muted);
 }
+
+/* ------------------------------------------------------------ loading */
+
+.app.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.loading-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--accent, #8f7dff);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.app.loading .error-text {
+  color: var(--err);
+  margin: 0 0 12px;
+}

@@ -107,3 +107,38 @@ describe('sleepScore with the ring hypnogram', () => {
     expect(sleepScore([weak])?.score).toBeLessThan(sleepScore([good])!.score);
   });
 });
+
+describe('current-night integration', () => {
+  const prior = [1, 2, 3, 4, 5].map((d) =>
+    night(`2026-01-${String(d).padStart(2, '0')}`, {
+      lowestHr: 50, avgHrv: 60, skinTemp: 35, sleepHours: 8,
+      bedtimeStart: at(d - 1, 23), bedtimeEnd: at(d, 7), spo2: 96,
+    }),
+  );
+  const last = night('2026-01-06', { lowestHr: 50, avgHrv: 60, skinTemp: 35, sleepHours: 8, bedtimeStart: at(5, 23), bedtimeEnd: at(6, 7), spo2: 96 });
+
+  it('returns undefined when the current night carries no sleep data', () => {
+    const noSleep = night('2026-01-06', { avgHrv: 60, lowestHr: 50, skinTemp: 35 });
+    expect(sleepScore([...prior, noSleep])).toBeUndefined();
+    expect(readinessScore([...prior, noSleep], [])).toBeUndefined();
+  });
+
+  it('does not score a non-sleep today-key night from old sleep balance or previous activity', () => {
+    const noSleep = night('2026-01-06', { avgHrv: 60, lowestHr: 50, skinTemp: 35 });
+    const days: Day[] = [{ key: '2026-01-05', hrSamples: 0, avgMet: 2 }];
+    expect(readinessScore([...prior, noSleep], days)).toBeUndefined();
+  });
+
+  it('scores the current night when it carries sleep data', () => {
+    const current = [...prior, last];
+    expect(sleepScore(current)).toBeDefined();
+    expect(readinessScore(current, [])).toBeDefined();
+  });
+
+  it('ignores a stale prior night when the current night has no sleep data', () => {
+    const stale = night('2026-01-06', { sleepHours: 8, bedtimeStart: at(5, 23), bedtimeEnd: at(6, 7), spo2: 96 });
+    const noSleep = night('2026-01-07', { avgHrv: 60 });
+    expect(sleepScore([stale, noSleep])).toBeUndefined();
+    expect(readinessScore([stale, noSleep], [])).toBeUndefined();
+  });
+});

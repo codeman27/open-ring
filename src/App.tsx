@@ -26,7 +26,8 @@ import {
   syncRing,
   type ProbeResult,
 } from './session';
-import { RingClock, SUMMARY_TAGS, baseline, dayKey, summarize, type Baseline, type Night, type Summary } from './timeline';
+import { RingClock, SUMMARY_TAGS, baseline, currentNight, currentNights, dayKey, summarize, type Baseline, type Night, type Summary } from './timeline';
+import { initialLoadGate, refreshOutcome } from './loadState';
 import { AreaChart, Gauge, RangeBar } from './charts';
 import { ReadinessHero, type ScoreBubble } from './readiness';
 import { ExerciseTab } from './exercises';
@@ -111,8 +112,11 @@ export function App() {
   const [sync, setSync] = useState<SyncState | null>(null);
   const [battery, setBattery] = useState<number | undefined>();
   const [connected, setConnected] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialError, setInitialError] = useState<string | null>(null);
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const initialLoad = useRef(true);
   const support = bluetoothSupport();
   const [radio, setRadio] = useState<boolean | undefined>(undefined);
 
@@ -132,13 +136,35 @@ export function App() {
   }, [support]);
 
   const refresh = useCallback(async () => {
-    const r = await activeRing();
-    setRing(r ?? null);
-    if (!r) return;
-    const [events, s, b] = await Promise.all([eventsByTag(r.serial, SUMMARY_TAGS), syncState(r.serial), latestReading(r.serial, 'battery')]);
-    setSync(s);
-    setBattery(b?.value);
-    setSummary(summarize(events, RingClock.fromEvents(events, s)));
+    let activeRingError: string | null = null;
+    let dbError: string | null = null;
+    try {
+      const r = await activeRing();
+      setRing(r ?? null);
+      if (!r) {
+        setInitialError(null);
+        setInitialLoading(false);
+        initialLoad.current = false;
+        return;
+      }
+      try {
+        const [events, s, b] = await Promise.all([eventsByTag(r.serial, SUMMARY_TAGS), syncState(r.serial), latestReading(r.serial, 'battery')]);
+        setSync(s);
+        setBattery(b?.value);
+        setSummary(summarize(events, RingClock.fromEvents(events, s)));
+      } catch (e) {
+        // Keep existing data visible; surface the failure without wiping it.
+        dbError = errText(e);
+      }
+    } catch (e) {
+      activeRingError = errText(e);
+    } finally {
+      const outcome = refreshOutcome(activeRingError, dbError, initialLoad.current);
+      setError(outcome.error);
+      setInitialError(outcome.initialError);
+      initialLoad.current = false;
+      setInitialLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -182,7 +208,26 @@ export function App() {
       await refresh();
     });
 
-  if (ring === undefined) return <div class="app" />;
+  const gate = initialLoadGate(initialLoading, initialError);
+  if (gate === 'loading') {
+    return (
+      <div class="app loading" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true" />
+        <p class="muted">Loading your ring…</p>
+      </div>
+    );
+  }
+  if (gate === 'error') {
+    return (
+      <div class="app loading" role="alert" aria-live="assertive">
+        <p class="muted">Couldn't load your ring.</p>
+        <p class="error-text">{initialError}</p>
+        <button class="pill" onClick={() => { setInitialError(null); setInitialLoading(true); initialLoad.current = true; refresh(); }}>
+          Retry
+        </button>
+      </div>
+    );
+  }
   const disabled = !!busy || !!support;
   const syncing = !!busy && !!ring;
 
@@ -538,17 +583,20 @@ function Today({
   const [measuring, setMeasuring] = useState(false);
   const liveAbort = useRef<AbortController | null>(null);
   const nights = summary?.nights ?? [];
-  const night = nights.at(-1);
   const today = dayKey(Date.now() / 1000);
+  // Nights are filed under the morning wake-up day; only a night keyed to today is the current night.
+  const current = currentNights(nights, today);
+  const night = currentNight(nights, today);
   const day = summary?.days.find((d) => d.key === today);
-  const sleepBase = baseline(nights, (n) => n.sleepHours);
+  const sleepBase = night ? baseline(current, (n) => n.sleepHours) : undefined;
   const scores = useMemo(
     () => ({
-      readiness: readinessScore(nights, summary?.days ?? [], SLEEP_GOAL_H),
-      sleep: sleepScore(nights),
+      readiness: night ? readinessScore(current, summary?.days ?? [], SLEEP_GOAL_H) : undefined,
+      sleep: night ? sleepScore(current) : undefined,
       activity: activityScore(summary?.days ?? [], today),
     }),
-    [summary, today],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [summary, night, today],
   );
   const bubbles: ScoreBubble[] = [
     { label: 'Readiness', value: scores.readiness?.score, Icon: TodayIcon, crown: (scores.readiness?.score ?? 0) >= 85 },
@@ -614,7 +662,7 @@ function Today({
           </div>
           <div class="metrics">
             {METRICS.map((m) => (
-              <MetricRow key={m.key} m={m} night={night} nights={nights} />
+              <MetricRow key={m.key} m={m} night={night} nights={current} />
             ))}
           </div>
         </section>

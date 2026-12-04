@@ -142,3 +142,43 @@ describe('summarize hypnogram assembly', () => {
     expect(n?.stageStats?.sleepMin).toBeGreaterThan(60);
   });
 });
+
+describe('currentNights', () => {
+  it('returns nights up to and including the current night, or empty', async () => {
+    const { currentNights } = await import('./timeline');
+    const nights = [
+      { key: '2026-01-01', hrvSamples: 0 },
+      { key: '2026-01-02', hrvSamples: 0 },
+      { key: '2026-01-03', hrvSamples: 0 },
+    ];
+    expect(currentNights(nights, '2026-01-02').map((n) => n.key)).toEqual(['2026-01-01', '2026-01-02']);
+    expect(currentNights(nights, '2026-01-03').map((n) => n.key)).toEqual(['2026-01-01', '2026-01-02', '2026-01-03']);
+    expect(currentNights(nights, '2026-01-04')).toEqual([]);
+    expect(currentNights([], '2026-01-04')).toEqual([]);
+  });
+});
+
+describe('hasSleepData / currentNight', () => {
+  it('returns false for a night with no sleep data', async () => {
+    const { hasSleepData } = await import('./timeline');
+    expect(hasSleepData(undefined)).toBe(false);
+    expect(hasSleepData({ key: '2026-01-02', hrvSamples: 0, avgHrv: 60, lowestHr: 50 })).toBe(false);
+  });
+
+  it('returns true when any sleep signal is present', async () => {
+    const { hasSleepData } = await import('./timeline');
+    expect(hasSleepData({ key: '2026-01-02', hrvSamples: 0, sleepHours: 7 })).toBe(true);
+    expect(hasSleepData({ key: '2026-01-02', hrvSamples: 0, bedtimeStart: 1 })).toBe(true);
+    expect(hasSleepData({ key: '2026-01-02', hrvSamples: 0, stageStats: { sleepMin: 1, deepMin: 0, remMin: 0, lightMin: 0, awakeMin: 0, latencyMin: 0, efficiency: 1, wakeAfterOnset: 0 } })).toBe(true);
+  });
+
+  it('currentNight returns undefined for a today-key night without sleep data', async () => {
+    const { currentNight } = await import('./timeline');
+    const nights = [
+      { key: '2026-01-01', hrvSamples: 0, sleepHours: 8 },
+      { key: '2026-01-02', hrvSamples: 0, avgHrv: 60, lowestHr: 50 },
+    ];
+    expect(currentNight(nights, '2026-01-02')).toBeUndefined();
+    expect(currentNight(nights, '2026-01-01')?.key).toBe('2026-01-01');
+  });
+});
