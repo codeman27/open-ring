@@ -52,6 +52,7 @@ import {
   WaveIcon,
 } from './icons';
 import { versionLabel } from './version';
+import { convertTemp, convertTempDelta, formatTempDeltaValue, formatTempValue, loadTempUnitResult, saveTempUnit, tempUnitLabel, type TempUnit } from './units';
 
 const session = new RingSession();
 
@@ -119,6 +120,26 @@ export function App() {
   const initialLoad = useRef(true);
   const support = bluetoothSupport();
   const [radio, setRadio] = useState<boolean | undefined>(undefined);
+  const [initialTempUnit] = useState(() => loadTempUnitResult());
+  const [tempUnit, setTempUnitState] = useState<TempUnit>(initialTempUnit.unit);
+  const [tempUnitError, setTempUnitError] = useState<string | null>(() =>
+    initialTempUnit.error ? `Couldn't read saved temperature unit: ${initialTempUnit.error}` : null
+  );
+  const setTempUnit = (u: TempUnit) => {
+    setTempUnitState(u);
+    const err = saveTempUnit(u);
+    setTempUnitError(err ? `Couldn't save temperature unit: ${err}` : null);
+  };
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'oura-pwa:temp-unit') return;
+      const r = loadTempUnitResult();
+      setTempUnitState(r.unit);
+      if (r.error) setTempUnitError(`Couldn't read saved temperature unit: ${r.error}`);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     const onUpdate = (e: Event) => setApplyUpdate(() => (e as CustomEvent<() => void>).detail);
@@ -241,6 +262,18 @@ export function App() {
           </div>
           {ring && (
             <div class="top-actions">
+              <div class="segmented temp-unit" role="group" aria-label="Temperature unit">
+                {(['C', 'F'] as const).map((u) => (
+                  <button
+                    key={u}
+                    class={tempUnit === u ? 'active' : ''}
+                    aria-pressed={tempUnit === u}
+                    onClick={() => setTempUnit(u)}
+                  >
+                    °{u}
+                  </button>
+                ))}
+              </div>
               <button
                 class={`pill ${connected ? 'pill-live' : ''} ${tab === 'ring' ? 'active' : ''}`}
                 title={`Ring settings · synced ${fmtAgo(sync?.lastSyncUnix)}`}
@@ -286,6 +319,11 @@ export function App() {
             {notice}
           </div>
         )}
+        {tempUnitError && (
+          <div class="banner error" onClick={() => setTempUnitError(null)}>
+            {tempUnitError}
+          </div>
+        )}
         {ring && !ring.keyBackedUp && (
           <button class="banner warn" onClick={() => setTab('ring')}>
             <KeyIcon size={18} /> <span class="grow">Back up your ring key so you never have to reset the ring again.</span> <ChevronIcon size={16} />
@@ -295,10 +333,10 @@ export function App() {
 
       <main>
         {!ring && <Onboarding run={run} disabled={disabled} onPaired={refresh} />}
-        {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => setTab('sleep')} />}
+        {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => setTab('sleep')} tempUnit={tempUnit} />}
         {ring && tab === 'sleep' && <SleepTab summary={summary} />}
         {ring && tab === 'exercise' && <ExerciseTab summary={summary} />}
-        {ring && tab === 'trends' && <Trends summary={summary} />}
+        {ring && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} />}
         {ring && tab === 'ring' && (
           <RingTab ring={ring} sync={sync} battery={battery} connected={connected} run={run} disabled={disabled} onChange={refresh} />
         )}
@@ -493,6 +531,8 @@ interface MetricDef {
   higherIsBetter?: boolean;
   /** Show the value as a signed difference from baseline instead of absolute. */
   relative?: boolean;
+  /** Temperature metric: convert absolute values and deltas to the selected unit. */
+  temp?: boolean;
 }
 
 const METRICS: MetricDef[] = [
@@ -500,28 +540,33 @@ const METRICS: MetricDef[] = [
   { key: 'rhr', label: 'Lowest heart rate', Icon: HeartIcon, color: 'var(--hr)', unit: 'bpm', digits: 0, pick: (n) => n.lowestHr, higherIsBetter: false },
   { key: 'spo2', label: 'Blood oxygen', Icon: DropIcon, color: 'var(--o2)', unit: '%', digits: 0, pick: (n) => n.spo2, higherIsBetter: true },
   { key: 'breath', label: 'Respiratory rate', Icon: LungsIcon, color: 'var(--breath)', unit: '/min', digits: 1, pick: (n) => n.breathRate },
-  { key: 'temp', label: 'Skin temperature', Icon: ThermometerIcon, color: 'var(--temp)', unit: '°C', digits: 1, pick: (n) => n.skinTemp, relative: true },
+  { key: 'temp', label: 'Skin temperature', Icon: ThermometerIcon, color: 'var(--temp)', unit: '°C', digits: 1, pick: (n) => n.skinTemp, relative: true, temp: true },
 ];
 
-function Delta({ value, base, digits, unit, higherIsBetter }: { value?: number; base?: Baseline; digits: number; unit: string; higherIsBetter?: boolean }) {
+function Delta({ value, base, digits, unit, higherIsBetter, tempUnit }: { value?: number; base?: Baseline; digits: number; unit: string; higherIsBetter?: boolean; tempUnit?: TempUnit }) {
   if (value === undefined || !base) return <span class="delta">building baseline</span>;
   const d = value - base.avg;
   const threshold = Math.max(10 ** -digits, Math.abs(base.avg) * 0.03);
   if (Math.abs(d) < threshold) return <span class="delta">typical for you</span>;
   const good = higherIsBetter === undefined ? undefined : d > 0 === higherIsBetter;
+  const shown = tempUnit ? convertTempDelta(Math.abs(d), tempUnit) : Math.abs(d);
   return (
     <span class={`delta ${good === undefined ? '' : good ? 'up' : 'down'}`}>
-      {d > 0 ? '▲' : '▼'} {Math.abs(d).toFixed(digits)}
+      {d > 0 ? '▲' : '▼'} {shown.toFixed(digits)}
       {unit === '%' ? ' pts' : ` ${unit}`} vs usual
     </span>
   );
 }
 
-function MetricRow({ m, night, nights }: { m: MetricDef; night: Night; nights: Night[] }) {
+function MetricRow({ m, night, nights, tempUnit }: { m: MetricDef; night: Night; nights: Night[]; tempUnit: TempUnit }) {
   const value = m.pick(night);
   const base = baseline(nights, m.pick);
+  const unit = m.temp ? tempUnitLabel(tempUnit) : m.unit;
   const shown =
-    value === undefined ? '–' : m.relative && base ? `${value - base.avg >= 0 ? '+' : '−'}${Math.abs(value - base.avg).toFixed(m.digits)}` : value.toFixed(m.digits);
+    value === undefined ? '–' : m.relative && base ? (m.temp ? formatTempDeltaValue(value - base.avg, tempUnit, m.digits) : `${value - base.avg >= 0 ? '+' : '−'}${Math.abs(value - base.avg).toFixed(m.digits)}`) : m.temp ? formatTempValue(value, tempUnit, m.digits) : value.toFixed(m.digits);
+  const barValue = value !== undefined && m.temp ? convertTemp(value, tempUnit) : value;
+  const barMin = base && m.temp ? convertTemp(Math.min(base.min, value ?? base.min), tempUnit) : base && Math.min(base.min, value ?? base.min);
+  const barMax = base && m.temp ? convertTemp(Math.max(base.max, value ?? base.max), tempUnit) : base && Math.max(base.max, value ?? base.max);
   return (
     <div class="metric">
       <span class="metric-icon" style={{ color: m.color }}>
@@ -532,12 +577,12 @@ function MetricRow({ m, night, nights }: { m: MetricDef; night: Night; nights: N
           <span class="metric-label">{m.label}</span>
           <span class="metric-value">
             {shown}
-            {value !== undefined && <small>{m.unit}</small>}
+            {value !== undefined && <small>{unit}</small>}
           </span>
         </div>
-        <RangeBar value={value} min={base && Math.min(base.min, value ?? base.min)} max={base && Math.max(base.max, value ?? base.max)} color={m.color} />
-        {m.relative && !base ? <span class="delta">building baseline</span> : !m.relative && <Delta value={value} base={base} digits={m.digits} unit={m.unit} higherIsBetter={m.higherIsBetter} />}
-        {m.relative && base && <span class="delta">vs your usual {base.avg.toFixed(1)} °C</span>}
+        <RangeBar value={barValue} min={barMin} max={barMax} color={m.color} />
+        {m.relative && !base ? <span class="delta">building baseline</span> : !m.relative && <Delta value={value} base={base} digits={m.digits} unit={unit} higherIsBetter={m.higherIsBetter} tempUnit={m.temp ? tempUnit : undefined} />}
+        {m.relative && base && <span class="delta">vs your usual {m.temp ? convertTemp(base.avg, tempUnit).toFixed(1) : base.avg.toFixed(1)} {unit}</span>}
       </div>
     </div>
   );
@@ -570,6 +615,7 @@ function Today({
   disabled,
   onSync,
   onOpenSleep,
+  tempUnit,
 }: {
   summary: Summary | null;
   sync: SyncState | null;
@@ -578,6 +624,7 @@ function Today({
   disabled: boolean;
   onSync: () => void;
   onOpenSleep: () => void;
+  tempUnit: TempUnit;
 }) {
   const [live, setLive] = useState<number | null>(null);
   const [measuring, setMeasuring] = useState(false);
@@ -662,7 +709,7 @@ function Today({
           </div>
           <div class="metrics">
             {METRICS.map((m) => (
-              <MetricRow key={m.key} m={m} night={night} nights={current} />
+              <MetricRow key={m.key} m={m} night={night} nights={current} tempUnit={tempUnit} />
             ))}
           </div>
         </section>
@@ -735,7 +782,7 @@ const TREND_DEFS: { title: string; Icon: MetricDef['Icon']; color: string; hex: 
   { title: 'Skin temperature', Icon: ThermometerIcon, color: 'var(--temp)', hex: '#ffb86b', unit: '°C', digits: 2, pick: (n) => n.skinTemp },
 ];
 
-function Trends({ summary }: { summary: Summary | null }) {
+function Trends({ summary, tempUnit }: { summary: Summary | null; tempUnit: TempUnit }) {
   const [range, setRange] = useState<7 | 14 | 30>(14);
   const nights = (summary?.nights ?? []).slice(-range);
   if (nights.length < 2) {
@@ -763,7 +810,9 @@ function Trends({ summary }: { summary: Summary | null }) {
         ))}
       </div>
       {TREND_DEFS.map((t) => {
-        const pts = nights.map((n) => ({ x: toX(n.key), y: t.pick(n) })).filter((p): p is { x: number; y: number } => p.y !== undefined);
+        const isTemp = t.unit === '°C';
+        const unit = isTemp ? tempUnitLabel(tempUnit) : t.unit;
+        const pts = nights.map((n) => ({ x: toX(n.key), y: t.pick(n) })).filter((p): p is { x: number; y: number } => p.y !== undefined).map((p) => ({ x: p.x, y: isTemp ? convertTemp(p.y, tempUnit) : p.y }));
         const avg = pts.length ? pts.reduce((a, p) => a + p.y, 0) / pts.length : undefined;
         const latest = pts.at(-1)?.y;
         return (
@@ -775,14 +824,14 @@ function Trends({ summary }: { summary: Summary | null }) {
             right={
               <span class="big-inline">
                 {latest?.toFixed(t.digits) ?? '–'}
-                <small>{t.unit}</small>
+                <small>{unit}</small>
               </span>
             }
           >
             <AreaChart points={pts} color={t.hex} height={110} xLabels={xLabels} />
             {avg !== undefined && (
               <p class="muted small">
-                Average {avg.toFixed(t.digits)} {t.unit} over {pts.length} nights
+                Average {avg.toFixed(t.digits)} {unit} over {pts.length} nights
               </p>
             )}
           </Card>

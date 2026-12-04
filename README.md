@@ -30,6 +30,7 @@ future native Android app can reuse the same Rust crate through JNI.
 | `src/stager.ts` | Estimated sleep stages from motion + heart rate for rings that don't store a hypnogram |
 | `src/activity.ts` | Workout type tags and suggestions learned from them (nearest tagged workouts, starter rules) |
 | `src/App.tsx` | UI (Preact); `readiness.tsx`, `sleep.tsx` and `exercises.tsx` hold the Today hero, Sleep tab and Exercise tab |
+| `src/units.ts` | °F/°C preference (persisted in localStorage) and temperature conversions; internal data stays in Celsius |
 
 ## Develop
 
@@ -98,6 +99,7 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
 
 - Sync only runs while the app is open (no background sync).
 - Chrome may show the device picker once per app launch.
+- Skin temperature is shown in °C or °F (selector in the header, persisted across views); internal data and scores stay in Celsius. Absolute temperatures (including the baseline average) convert as F = C × 9/5 + 32; temperature differences/deltas convert as × 9/5.
 - Readiness, Sleep and Activity scores are on-device estimates (`src/scores.ts`), not
   Oura's proprietary models. They use the combiner weights recovered in
   `open_oura/docs/algorithms/score-weights.md`. Sleep uses Oura's seven

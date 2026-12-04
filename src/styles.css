@@ -104,6 +104,8 @@ h3 {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .pill {
@@ -1303,6 +1305,18 @@ input:not([type='checkbox']) {
 }
 
 @media (max-width: 400px) {
+  .top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .top-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .temp-unit button {
+    padding: 6px 8px;
+  }
   .ex-stats {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1704,4 +1718,19 @@ button.pill.active {
 .app.loading .error-text {
   color: var(--err);
   margin: 0 0 12px;
+}
+
+/* ─────────────────────────────────────────────────────── temp unit */
+
+.temp-unit {
+  margin: 0;
+  padding: 3px;
+  border-radius: 12px;
+  gap: 2px;
+}
+
+.temp-unit button {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 9px;
 }
