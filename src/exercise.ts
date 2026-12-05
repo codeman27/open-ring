@@ -28,6 +28,8 @@ export const ACTIVE_MET = 3;
 const MAX_GAP_S = 3 * 60;
 const MIN_DURATION_S = 10 * 60;
 
+export const exerciseHrWindowSeconds = (durationSeconds: number) => Math.max(30, Math.min(300, durationSeconds * 0.05));
+
 export const intensityOf = (met: number): Intensity => (met >= 6 ? 'vigorous' : met >= 4 ? 'moderate' : 'light');
 
 export const INTENSITY_LABEL: Record<Intensity, string> = {
@@ -71,7 +73,7 @@ export function detectExercises(
     const mets = awake.filter((p) => p.unix >= first && p.unix <= last).map((p) => p.met);
     const avgMet = mets.reduce((a, b) => a + b, 0) / mets.length;
     const sd = Math.sqrt(mets.reduce((a, m) => a + (m - avgMet) ** 2, 0) / mets.length);
-    const beats = hr.filter((p) => p.unix >= start - 60 && p.unix <= end + 60);
+    const beats = hr.filter((p) => p.unix >= start - 60 && p.unix <= end + 60).sort((a, b) => a.unix - b.unix);
     const bpm = beats.map((p) => p.bpm);
     out.push({
       id: String(Math.round(start)),

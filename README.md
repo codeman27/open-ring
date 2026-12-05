@@ -116,6 +116,13 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
   similar tagged ones, with simple rules as a first guess. Oura's own activity
   model is proprietary and isn't bundled.
   Exercise heart rate comes from the IBI stream; `ehr_trace` (0x73) isn't decoded yet.
+  The detail chart averages readings in windows of 5% of the workout duration,
+  bounded to 30 seconds–5 minutes. A continuous, shape-preserving smooth curve
+  connects the averages across gaps without looping or overshooting them;
+  connections across gaps are visual interpolation, not additional readings.
+  Its Y-axis scale, minimum, maximum and average bpm labels use
+  raw readings, as do the session stats. The average label is omitted
+  when it would overlap an extremum; the average remains in the session stats.
 - Sleep stages use the ring's own firmware staging (`sleep_phase_*` events) when
   it stores them, anchored at the night's bedtime since the pages carry no start
   time. Rings that don't (Ring 4 emits none; Oura stages on the phone with a

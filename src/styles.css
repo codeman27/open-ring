@@ -713,6 +713,39 @@ input:not([type='checkbox']) {
   width: 100%;
 }
 
+.area-chart.with-y-axis {
+  padding-left: 68px;
+}
+
+.chart-plot {
+  position: relative;
+}
+
+.chart-y {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 60px;
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.chart-y-unit {
+  position: absolute;
+  top: 0;
+}
+
+.chart-y-tick {
+  position: absolute;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.chart-y-tick strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
 .chart-dot {
   position: absolute;
   width: 8px;

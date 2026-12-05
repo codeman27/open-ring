@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { DEFAULT_TYPES, features, suggest, tagFor, type ActivityTag, type Suggestion } from './activity';
 import { AreaChart } from './charts';
 import { getKv, setKv } from './db';
-import { INTENSITY_LABEL, detectExercises, type Exercise, type Intensity } from './exercise';
+import { INTENSITY_LABEL, detectExercises, exerciseHrWindowSeconds, type Exercise, type Intensity } from './exercise';
 import { BoltIcon, ChevronIcon, ExerciseIcon, HeartIcon } from './icons';
 import { dayKey, type Summary } from './timeline';
 
@@ -132,6 +132,7 @@ function ActivityPicker({ item, types, onTag, onAddType }: { item: Labeled; type
 function ExerciseDetail({ item, types, onTag, onAddType, onBack }: { item: Labeled; types: string[]; onTag: (label: string | null) => void; onAddType: (name: string) => void; onBack: () => void }) {
   const { ex } = item;
   const color = INTENSITY_COLOR[ex.intensity];
+  const hrWindowSeconds = exerciseHrWindowSeconds(ex.end - ex.start);
   return (
     <>
       <button class="back-btn" onClick={onBack}>
@@ -182,9 +183,15 @@ function ExerciseDetail({ item, types, onTag, onAddType, onBack }: { item: Label
           points={ex.hr.map((p) => ({ x: p.unix, y: p.bpm }))}
           color="#ff7a8a"
           height={170}
+          smooth="monotone"
+          yAxisUnit="bpm"
+          averageWindowSeconds={hrWindowSeconds}
           xLabels={minuteTicks(ex.start, ex.end)}
           emptyText="The ring didn't record enough heart rate during this session to draw a graph."
         />
+        <p class="muted small">
+          {Math.round(hrWindowSeconds)}-second averages with a smooth curve across gaps. Min, avg and max use the raw readings.
+        </p>
       </section>
     </>
   );

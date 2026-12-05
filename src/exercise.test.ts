@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectExercises, intensityOf } from './exercise';
+import { detectExercises, exerciseHrWindowSeconds, intensityOf } from './exercise';
 import { metSeries } from './timeline';
 import type { Night } from './timeline';
 
@@ -7,6 +7,17 @@ const T = 1_800_000_000;
 const minutes = (startMin: number, mets: number[]) => mets.map((met, i) => ({ unix: T + (startMin + i) * 60, met }));
 const beats = (startMin: number, bpms: number[]) => bpms.map((bpm, i) => ({ unix: T + (startMin + i) * 60, bpm }));
 const constMets = (n: number, v: number) => Array.from({ length: n }, () => v);
+
+describe('adaptive heart-rate averaging window', () => {
+  it('uses 5% of the workout duration bounded to 30 seconds and 5 minutes', () => {
+    expect(exerciseHrWindowSeconds(5 * 60)).toBe(30);
+    expect(exerciseHrWindowSeconds(10 * 60)).toBe(30);
+    expect(exerciseHrWindowSeconds(30 * 60)).toBe(90);
+    expect(exerciseHrWindowSeconds(60 * 60)).toBe(180);
+    expect(exerciseHrWindowSeconds(100 * 60)).toBe(300);
+    expect(exerciseHrWindowSeconds(120 * 60)).toBe(300);
+  });
+});
 
 describe('detectExercises', () => {
   it('detects a single sustained moderate session with correct duration and intensity', () => {
@@ -52,6 +63,16 @@ describe('detectExercises', () => {
     expect(exs[0].hr.at(-1)).toEqual({ unix: T + 44 * 60, bpm: 124 });
     expect(exs[0].avgHr).toBe(112);
     expect(exs[0].peakHr).toBe(124);
+  });
+
+  it('orders workout heart rate chronologically without changing the input', () => {
+    const hr = beats(0, [100, 120, 110]).reverse();
+    const original = [...hr];
+    const [ex] = detectExercises(minutes(0, constMets(15, 5)), hr);
+    expect(ex.hr).toEqual(beats(0, [100, 120, 110]));
+    expect(ex.avgHr).toBe(110);
+    expect(ex.peakHr).toBe(120);
+    expect(hr).toEqual(original);
   });
 });
 
