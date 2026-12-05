@@ -18,6 +18,13 @@ describe('heart-rate moving averages', () => {
     expect(linePath(averaged.map(({ x, y }) => [x, y]), 'monotone')).toContain(' C');
   });
 
+  it('keeps brief spikes more localized during a long workout', () => {
+    const points = [100, 100, 160, 100, 100].map((y, i) => ({ x: i * 30, y }));
+    const averaged = movingAverage(points, exerciseHrWindowSeconds(60 * 60));
+    expect(averaged.map((p) => p.y)).toEqual([100, 120, 120, 120, 100]);
+    expect(averaged.map((p) => p.x)).toEqual(points.map((p) => p.x));
+  });
+
   it('does not invent readings or average across gaps beyond the window', () => {
     expect(movingAverage([{ x: 0, y: 100 }, { x: 60, y: 120 }], 30))
       .toEqual([{ x: 0, y: 100 }, { x: 60, y: 120 }]);

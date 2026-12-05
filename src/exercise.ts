@@ -28,7 +28,7 @@ export const ACTIVE_MET = 3;
 const MAX_GAP_S = 3 * 60;
 const MIN_DURATION_S = 10 * 60;
 
-export const exerciseHrWindowSeconds = (durationSeconds: number) => Math.max(30, Math.min(300, durationSeconds * 0.05));
+export const exerciseHrWindowSeconds = (durationSeconds: number) => Math.max(30, Math.min(60, durationSeconds * 0.05));
 
 export const intensityOf = (met: number): Intensity => (met >= 6 ? 'vigorous' : met >= 4 ? 'moderate' : 'light');
 

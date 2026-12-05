@@ -9,13 +9,14 @@ const beats = (startMin: number, bpms: number[]) => bpms.map((bpm, i) => ({ unix
 const constMets = (n: number, v: number) => Array.from({ length: n }, () => v);
 
 describe('adaptive heart-rate averaging window', () => {
-  it('uses 5% of the workout duration bounded to 30 seconds and 5 minutes', () => {
+  it('uses 5% of the workout duration bounded to 30 seconds and 1 minute', () => {
     expect(exerciseHrWindowSeconds(5 * 60)).toBe(30);
     expect(exerciseHrWindowSeconds(10 * 60)).toBe(30);
-    expect(exerciseHrWindowSeconds(30 * 60)).toBe(90);
-    expect(exerciseHrWindowSeconds(60 * 60)).toBe(180);
-    expect(exerciseHrWindowSeconds(100 * 60)).toBe(300);
-    expect(exerciseHrWindowSeconds(120 * 60)).toBe(300);
+    expect(exerciseHrWindowSeconds(11 * 60)).toBe(33);
+    expect(exerciseHrWindowSeconds(19 * 60)).toBe(57);
+    expect(exerciseHrWindowSeconds(20 * 60)).toBe(60);
+    expect(exerciseHrWindowSeconds(30 * 60)).toBe(60);
+    expect(exerciseHrWindowSeconds(120 * 60)).toBe(60);
   });
 });
 
