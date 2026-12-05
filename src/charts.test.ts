@@ -1,21 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { averageWindows, linePath } from './charts';
+import { linePath, movingAverage } from './charts';
+import { exerciseHrWindowSeconds } from './exercise';
 
-describe('heart-rate window averages', () => {
-  it('averages nearby readings and keeps chronological points across empty windows', () => {
+describe('heart-rate moving averages', () => {
+  it('averages nearby readings without moving their timestamps or mutating the input', () => {
     const points = [{ x: 0, y: 80 }, { x: 29, y: 120 }, { x: 30, y: 100 }, { x: 59, y: 160 }, { x: 90, y: 150 }];
-    expect(averageWindows([...points].reverse(), 30)).toEqual([
-      { x: 14.5, y: 100 }, { x: 44.5, y: 130 }, { x: 90, y: 150 },
+    const input = [...points].reverse();
+    expect(movingAverage(input, 30)).toEqual([
+      { x: 0, y: 80 }, { x: 29, y: 110 }, { x: 30, y: 110 }, { x: 59, y: 160 }, { x: 90, y: 150 },
     ]);
-    expect(points[0]).toEqual({ x: 0, y: 80 });
+    expect(input).toEqual([...points].reverse());
   });
 
-  it('keeps a single occupied window and does not invent averages for empty windows', () => {
-    expect(averageWindows([{ x: 0, y: 80 }, { x: 1, y: 160 }], 30))
-      .toEqual([{ x: 0.5, y: 120 }]);
-    expect(averageWindows([{ x: 0, y: 100 }, { x: 60, y: 120 }], 30))
+  it('preserves a line for an 11-minute walk whose readings fall in one averaging window', () => {
+    const averaged = movingAverage([{ x: 1, y: 80 }, { x: 2, y: 160 }], exerciseHrWindowSeconds(11 * 60));
+    expect(averaged).toEqual([{ x: 1, y: 120 }, { x: 2, y: 120 }]);
+    expect(linePath(averaged.map(({ x, y }) => [x, y]), 'monotone')).toContain(' C');
+  });
+
+  it('does not invent readings or average across gaps beyond the window', () => {
+    expect(movingAverage([{ x: 0, y: 100 }, { x: 60, y: 120 }], 30))
       .toEqual([{ x: 0, y: 100 }, { x: 60, y: 120 }]);
-    expect(averageWindows([], 30)).toEqual([]);
+    expect(movingAverage([], 30)).toEqual([]);
+  });
+
+  it('includes both window boundaries and merges readings at the same timestamp', () => {
+    expect(movingAverage([{ x: 0, y: 80 }, { x: 15, y: 100 }, { x: 15, y: 120 }, { x: 30, y: 140 }], 30))
+      .toEqual([{ x: 0, y: 100 }, { x: 15, y: 110 }, { x: 30, y: 120 }]);
+    expect(movingAverage([{ x: 0, y: 80 }, { x: 0, y: 160 }], 30))
+      .toEqual([{ x: 0, y: 120 }]);
   });
 });
 

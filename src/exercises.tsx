@@ -190,7 +190,7 @@ function ExerciseDetail({ item, types, onTag, onAddType, onBack }: { item: Label
           emptyText="The ring didn't record enough heart rate during this session to draw a graph."
         />
         <p class="muted small">
-          {Math.round(hrWindowSeconds)}-second averages with a smooth curve across gaps. Min, avg and max use the raw readings.
+          {Math.round(hrWindowSeconds)}-second moving average with a smooth curve across gaps. Min, avg and max use the raw readings.
         </p>
       </section>
     </>

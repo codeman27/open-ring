@@ -55,20 +55,26 @@ interface Point {
   y: number;
 }
 
-/** Average occupied time windows without inventing readings in empty ones. */
-export function averageWindows(points: Point[], seconds: number): Point[] {
+/** Centered moving averages retain recorded timestamps instead of collapsing bins. */
+export function movingAverage(points: Point[], seconds: number): Point[] {
   if (!Number.isFinite(seconds) || seconds <= 0) throw new RangeError('Chart averaging window must be positive and finite.');
-  const windows = new Map<number, { x: number; y: number; count: number }>();
-  for (const point of points) {
-    const key = Math.floor(point.x / seconds);
-    const bin = windows.get(key) ?? { x: 0, y: 0, count: 0 };
-    bin.x += point.x;
-    bin.y += point.y;
-    bin.count++;
-    windows.set(key, bin);
+  const sorted = [...points].sort((a, b) => a.x - b.x);
+  const averaged: Point[] = [];
+  const half = seconds / 2;
+  let left = 0;
+  let right = 0;
+  let sum = 0;
+  for (const [i, point] of sorted.entries()) {
+    if (i > 0 && point.x === sorted[i - 1].x) continue;
+    while (right < sorted.length && sorted[right].x <= point.x + half) {
+      sum += sorted[right++].y;
+    }
+    while (left < right && sorted[left].x < point.x - half) {
+      sum -= sorted[left++].y;
+    }
+    averaged.push({ x: point.x, y: sum / (right - left) });
   }
-  return [...windows].sort(([a], [b]) => a - b)
-    .map(([, bin]) => ({ x: bin.x / bin.count, y: bin.y / bin.count }));
+  return averaged;
 }
 
 /** Cubic curves, with an optional shape-preserving mode for irregular samples. */
@@ -153,8 +159,9 @@ export function AreaChart({
     const hi = y1 + span * 0.15;
     const px = (x: number) => ((x - x0) / (x1 - x0 || 1)) * W;
     const py = (y: number) => padTop + (1 - (y - lo) / (hi - lo)) * (height - padTop - padBottom);
-    const pts = (averageWindowSeconds === undefined ? points : averageWindows(points, averageWindowSeconds))
+    const pts = (averageWindowSeconds === undefined ? points : movingAverage(points, averageWindowSeconds))
       .map((p) => [px(p.x), py(p.y)] as [number, number]);
+    if (pts.length < 2) return null;
     const line = linePath(pts, smooth);
     const last = pts[pts.length - 1];
     const area = pts.length > 1 ? `${line} L${last[0]},${height} L${pts[0][0]},${height} Z` : '';

@@ -116,8 +116,10 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
   similar tagged ones, with simple rules as a first guess. Oura's own activity
   model is proprietary and isn't bundled.
   Exercise heart rate comes from the IBI stream; `ehr_trace` (0x73) isn't decoded yet.
-  The detail chart averages readings in windows of 5% of the workout duration,
-  bounded to 30 seconds–5 minutes. A continuous, shape-preserving smooth curve
+  The detail chart uses a centered moving average over 5% of the workout duration,
+  bounded to 30 seconds–5 minutes. Each distinct recorded timestamp is preserved
+  so short or clustered traces don't collapse into a single averaged point.
+  A continuous, shape-preserving smooth curve
   connects the averages across gaps without looping or overshooting them;
   connections across gaps are visual interpolation, not additional readings.
   Its Y-axis scale, minimum, maximum and average bpm labels use
