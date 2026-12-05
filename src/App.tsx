@@ -32,6 +32,7 @@ import { AreaChart, Gauge, RangeBar } from './charts';
 import { ReadinessHero, type ScoreBubble } from './readiness';
 import { ExerciseTab } from './exercises';
 import { SleepTab } from './sleep';
+import { useNavigation } from './navigation';
 import { activityScore, readinessScore, sleepScore } from './scores';
 import {
   BatteryIcon,
@@ -56,7 +57,6 @@ import { convertTemp, convertTempDelta, formatTempDeltaValue, formatTempValue, l
 
 const session = new RingSession();
 
-type Tab = 'today' | 'sleep' | 'exercise' | 'trends' | 'ring';
 type Run = <T>(label: string, fn: (step: (m: string) => void) => Promise<T>) => Promise<T | undefined>;
 
 const SLEEP_GOAL_H = 8;
@@ -105,7 +105,8 @@ async function withWakeLock<T>(fn: () => Promise<T>): Promise<T> {
 
 export function App() {
   const [ring, setRing] = useState<RingRecord | null | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>('today');
+  const { route, selectTab: setTab, openTab, openExercise, back } = useNavigation();
+  const { tab } = route;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -266,7 +267,7 @@ export function App() {
                 class={`pill ${connected ? 'pill-live' : ''} ${tab === 'ring' ? 'active' : ''}`}
                 title={`Ring settings · synced ${fmtAgo(sync?.lastSyncUnix)}`}
                 aria-label="Ring settings"
-                onClick={() => setTab('ring')}
+                onClick={() => openTab('ring')}
               >
                 <RingIcon size={16} />
                 {battery !== undefined && <span>{battery}%</span>}
@@ -313,7 +314,7 @@ export function App() {
           </div>
         )}
         {ring && !ring.keyBackedUp && (
-          <button class="banner warn" onClick={() => setTab('ring')}>
+          <button class="banner warn" onClick={() => openTab('ring')}>
             <KeyIcon size={18} /> <span class="grow">Back up your ring key so you never have to reset the ring again.</span> <ChevronIcon size={16} />
           </button>
         )}
@@ -321,9 +322,9 @@ export function App() {
 
       <main>
         {!ring && <Onboarding run={run} disabled={disabled} onPaired={refresh} />}
-        {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => setTab('sleep')} tempUnit={tempUnit} />}
+        {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => openTab('sleep')} tempUnit={tempUnit} />}
         {ring && tab === 'sleep' && <SleepTab summary={summary} />}
-        {ring && tab === 'exercise' && <ExerciseTab summary={summary} />}
+        {ring && tab === 'exercise' && <ExerciseTab summary={summary} selected={route.exerciseId} onSelect={openExercise} onBack={back} />}
         {ring && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} onTempUnitChange={setTempUnit} />}
         {ring && tab === 'ring' && (
           <RingTab ring={ring} sync={sync} battery={battery} connected={connected} run={run} disabled={disabled} onChange={refresh} />

@@ -82,6 +82,12 @@ Chrome.
    (`oura --key-file oura-<serial>.key sync`).
 4. **Sync** whenever you open the app. The ring buffers several days of history.
 
+Exercise details, ring settings and the Today sleep shortcut participate in browser
+history. Android's native edge-swipe/back gesture (or the browser Back button)
+returns to the parent screen without leaving the PWA. The exercise detail's
+**All exercise** button uses the same history entry; Forward restores the detail.
+Bottom-tab switches don't add history entries.
+
 ## Deployment
 
 Every change that ships bumps `version` in `package.json` (`npm version patch|minor

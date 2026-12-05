@@ -197,8 +197,12 @@ function ExerciseDetail({ item, types, onTag, onAddType, onBack }: { item: Label
   );
 }
 
-export function ExerciseTab({ summary }: { summary: Summary | null }) {
-  const [selected, setSelected] = useState<string | null>(null);
+export function ExerciseTab({ summary, selected, onSelect, onBack }: {
+  summary: Summary | null;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  onBack: () => void;
+}) {
   const exercises = useMemo(() => {
     const since = Date.now() / 1000 - WINDOW_DAYS * 86400;
     return detectExercises(summary?.metSeries ?? [], summary?.hrSeries ?? [], summary?.nights ?? []).filter((e) => e.start >= since);
@@ -216,7 +220,7 @@ export function ExerciseTab({ summary }: { summary: Summary | null }) {
 
   const current = items.find((i) => i.ex.id === selected);
   if (current) {
-    return <ExerciseDetail item={current} types={types} onTag={(l) => tag(current.ex, l)} onAddType={addType} onBack={() => setSelected(null)} />;
+    return <ExerciseDetail item={current} types={types} onTag={(l) => tag(current.ex, l)} onAddType={addType} onBack={onBack} />;
   }
 
   if (!exercises.length) {
@@ -264,7 +268,7 @@ export function ExerciseTab({ summary }: { summary: Summary | null }) {
           {list.map((item) => {
             const e = item.ex;
             return (
-              <button key={e.id} class="ex-item" onClick={() => setSelected(e.id)} style={{ '--ex': INTENSITY_COLOR[e.intensity] }}>
+              <button key={e.id} class="ex-item" onClick={() => onSelect(e.id)} style={{ '--ex': INTENSITY_COLOR[e.intensity] }}>
                 <span class="ex-badge small">
                   <ExerciseIcon size={18} />
                 </span>
