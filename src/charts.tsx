@@ -128,6 +128,7 @@ export function AreaChart({
   color,
   height = 140,
   showAverage = true,
+  showPoints = false,
   smooth = true,
   yAxisUnit,
   averageWindowSeconds,
@@ -138,6 +139,7 @@ export function AreaChart({
   color: string;
   height?: number;
   showAverage?: boolean;
+  showPoints?: boolean;
   smooth?: boolean | 'monotone';
   yAxisUnit?: string;
   averageWindowSeconds?: number;
@@ -173,7 +175,8 @@ export function AreaChart({
     if (ticks.every((tick) => Math.abs(tick.y - py(avg)) >= 22)) {
       ticks.push({ value: avg, label: 'Avg', y: py(avg) });
     }
-    return { W, line, area, last, avgY: py(avg), px, x0, x1, ticks };
+    const recorded = points.map((p) => [px(p.x), py(p.y)] as [number, number]);
+    return { W, line, area, last, recorded, avgY: py(avg), px, x0, x1, ticks };
   }, [points, height, smooth, averageWindowSeconds]);
 
   if (!geo) return <p class="muted small chart-empty">{emptyText}</p>;
@@ -203,7 +206,11 @@ export function AreaChart({
           )}
           <path d={geo.line} fill="none" stroke={color} stroke-width="2.2" stroke-linecap="round" vector-effect="non-scaling-stroke" />
         </svg>
-        <span class="chart-dot" style={{ left: `${(geo.last[0] / geo.W) * 100}%`, top: `${geo.last[1]}px`, background: color, boxShadow: `0 0 0 4px color-mix(in srgb, ${color} 25%, transparent)` }} />
+        {showPoints ? geo.recorded.map(([x, y], i) => (
+          <span key={i} class="chart-dot" aria-hidden="true" style={{ left: `${(x / geo.W) * 100}%`, top: `${y}px`, width: '5px', height: '5px', background: color }} />
+        )) : (
+          <span class="chart-dot" style={{ left: `${(geo.last[0] / geo.W) * 100}%`, top: `${geo.last[1]}px`, background: color, boxShadow: `0 0 0 4px color-mix(in srgb, ${color} 25%, transparent)` }} />
+        )}
         {xLabels.length > 0 && (
           <div class="chart-x">
             {xLabels

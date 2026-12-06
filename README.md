@@ -128,7 +128,8 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
   Exercise heart rate comes from the IBI stream; `ehr_trace` (0x73) isn't decoded yet.
   The detail chart plots every recorded heart-rate point in chronological order,
   including readings at repeated timestamps, with straight lines and no averaging
-  or smoothing. Lines across gaps connect recorded readings, not additional data.
+  or smoothing. Small dots mark each recorded reading. Lines across gaps connect
+  recorded readings, not additional data.
   Its Y-axis scale, minimum, maximum and average bpm labels use
   raw readings, as do the session stats. The average label is omitted
   when it would overlap an extremum; the average remains in the session stats.

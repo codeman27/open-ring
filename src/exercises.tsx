@@ -183,12 +183,13 @@ function ExerciseDetail({ item, types, onTag, onAddType, onBack }: { item: Label
           color="#ff7a8a"
           height={170}
           smooth={false}
+          showPoints
           yAxisUnit="bpm"
           xLabels={minuteTicks(ex.start, ex.end)}
           emptyText="The ring didn't record enough heart rate during this session to draw a graph."
         />
         <p class="muted small">
-          Recorded heart rate without averaging or smoothing. Min, avg and max use the raw readings.
+          Dots mark recorded readings; lines connect them without averaging or smoothing. Min, avg and max use the raw readings.
         </p>
       </section>
     </>
