@@ -82,6 +82,10 @@ Chrome.
    (`oura --key-file oura-<serial>.key sync`).
 4. **Sync** whenever you open the app. The ring buffers several days of history.
 
+After the first load, a compact local copy of the Today stats is shown at startup
+while the full history is restored from IndexedDB. It contains no ring key and is
+removed when the ring is forgotten. The stats update when restoration completes.
+
 Exercise details, ring settings and the Today sleep shortcut participate in browser
 history. Android's native edge-swipe/back gesture (or the browser Back button)
 returns to the parent screen without leaving the PWA. The exercise detail's
@@ -122,12 +126,9 @@ instantiate WebAssembly) and `Permissions-Policy` grants `bluetooth=(self)`.
   similar tagged ones, with simple rules as a first guess. Oura's own activity
   model is proprietary and isn't bundled.
   Exercise heart rate comes from the IBI stream; `ehr_trace` (0x73) isn't decoded yet.
-  The detail chart uses a centered moving average over 5% of the workout duration,
-  bounded to 30–60 seconds to retain more detail and brief spikes. Each distinct recorded timestamp is preserved
-  so short or clustered traces don't collapse into a single averaged point.
-  A continuous, shape-preserving smooth curve
-  connects the averages across gaps without looping or overshooting them;
-  connections across gaps are visual interpolation, not additional readings.
+  The detail chart plots every recorded heart-rate point in chronological order,
+  including readings at repeated timestamps, with straight lines and no averaging
+  or smoothing. Lines across gaps connect recorded readings, not additional data.
   Its Y-axis scale, minimum, maximum and average bpm labels use
   raw readings, as do the session stats. The average label is omitted
   when it would overlap an extremum; the average remains in the session stats.

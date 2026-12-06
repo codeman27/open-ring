@@ -28,6 +28,7 @@ import {
 } from './session';
 import { RingClock, SUMMARY_TAGS, baseline, currentNight, currentNights, dayKey, summarize, type Baseline, type Night, type Summary } from './timeline';
 import { initialLoadGate, refreshOutcome } from './loadState';
+import { clearDashboardCache, readDashboardCache, writeDashboardCache } from './dashboardCache';
 import { AreaChart, Gauge, RangeBar } from './charts';
 import { ReadinessHero, type ScoreBubble } from './readiness';
 import { ExerciseTab } from './exercises';
@@ -104,6 +105,14 @@ async function withWakeLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export function App() {
+  const [cachedDashboard] = useState(() => {
+    try {
+      return { data: readDashboardCache(localStorage), error: null };
+    } catch (e) {
+      return { data: null, error: `Couldn't read saved dashboard: ${errText(e)}` };
+    }
+  });
+  const [cacheError, setCacheError] = useState<string | null>(cachedDashboard.error);
   const [ring, setRing] = useState<RingRecord | null | undefined>(undefined);
   const { route, selectTab: setTab, openTab, openExercise, back } = useNavigation();
   const { tab } = route;
@@ -164,6 +173,12 @@ export function App() {
       const r = await activeRing();
       setRing(r ?? null);
       if (!r) {
+        try {
+          clearDashboardCache(localStorage);
+          setCacheError(null);
+        } catch (e) {
+          setCacheError(`Couldn't clear saved dashboard: ${errText(e)}`);
+        }
         setInitialError(null);
         setInitialLoading(false);
         initialLoad.current = false;
@@ -173,7 +188,14 @@ export function App() {
         const [events, s, b] = await Promise.all([eventsByTag(r.serial, SUMMARY_TAGS), syncState(r.serial), latestReading(r.serial, 'battery')]);
         setSync(s);
         setBattery(b?.value);
-        setSummary(summarize(events, RingClock.fromEvents(events, s)));
+        const nextSummary = summarize(events, RingClock.fromEvents(events, s));
+        setSummary(nextSummary);
+        try {
+          writeDashboardCache(localStorage, nextSummary, s);
+          setCacheError(null);
+        } catch (e) {
+          setCacheError(`Couldn't save dashboard for next time: ${errText(e)}`);
+        }
       } catch (e) {
         // Keep existing data visible; surface the failure without wiping it.
         dbError = errText(e);
@@ -233,9 +255,27 @@ export function App() {
   const gate = initialLoadGate(initialLoading, initialError);
   if (gate === 'loading') {
     return (
-      <div class="app loading" role="status" aria-live="polite">
-        <div class="loading-spinner" aria-hidden="true" />
-        <p class="muted">Loading your ring…</p>
+      <div class="app">
+        <div class="sticky">
+          <header class="top">
+            <div>
+              <p class="eyebrow">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+              <h1>{greeting()}</h1>
+            </div>
+          </header>
+          {cacheError && <div class="banner error">{cacheError}</div>}
+        </div>
+        <main aria-busy="true">
+          {cachedDashboard.data ? (
+            <>
+              <p class="muted small" role="status">Showing saved stats while restoring your data…</p>
+              <Today summary={cachedDashboard.data.summary} sync={cachedDashboard.data.sync} ring={undefined} run={run} disabled restoring onSync={() => {}} onOpenSleep={() => {}} tempUnit={tempUnit} />
+            </>
+          ) : (
+            <p class="muted" role="status">Restoring saved stats…</p>
+          )}
+          <p class="version">Open Ring {versionLabel()}</p>
+        </main>
       </div>
     );
   }
@@ -311,6 +351,11 @@ export function App() {
         {tempUnitError && (
           <div class="banner error" onClick={() => setTempUnitError(null)}>
             {tempUnitError}
+          </div>
+        )}
+        {cacheError && (
+          <div class="banner error" onClick={() => setCacheError(null)}>
+            {cacheError}
           </div>
         )}
         {ring && !ring.keyBackedUp && (
@@ -605,15 +650,17 @@ function Today({
   onSync,
   onOpenSleep,
   tempUnit,
+  restoring = false,
 }: {
   summary: Summary | null;
   sync: SyncState | null;
-  ring: RingRecord;
+  ring: RingRecord | undefined;
   run: Run;
   disabled: boolean;
   onSync: () => void;
   onOpenSleep: () => void;
   tempUnit: TempUnit;
+  restoring?: boolean;
 }) {
   const [live, setLive] = useState<number | null>(null);
   const [measuring, setMeasuring] = useState(false);
@@ -662,7 +709,7 @@ function Today({
     <>
       <ReadinessHero readiness={scores.readiness} bubbles={bubbles} seed={night?.key ?? today} />
 
-      <section class="card hero tappable" role="button" tabIndex={0} onClick={onOpenSleep} onKeyDown={(e) => e.key === 'Enter' && onOpenSleep()}>
+      <section class={`card hero${restoring ? '' : ' tappable'}`} role={restoring ? undefined : 'button'} tabIndex={restoring ? undefined : 0} onClick={restoring ? undefined : onOpenSleep} onKeyDown={restoring ? undefined : (e) => e.key === 'Enter' && onOpenSleep()}>
         <div class="hero-label">
           <MoonIcon size={16} /> Last night <ChevronIcon size={14} />
         </div>
@@ -725,7 +772,7 @@ function Today({
             class="wide live-btn"
             disabled={disabled}
             onClick={() =>
-              run('Measuring heart rate…', async (step) => {
+              ring && run('Measuring heart rate…', async (step) => {
                 liveAbort.current = new AbortController();
                 setMeasuring(true);
                 try {
@@ -1005,9 +1052,12 @@ function RingTab({
           class="row-item tappable danger-text"
           onClick={async () => {
             if (!confirm('Remove this ring and all its data from this phone? Back up the key first, or you will need to factory-reset the ring to pair again.')) return;
-            await forgetRing(ring.serial);
-            session.disconnect();
-            onChange();
+            await run('Removing ring…', async () => {
+              clearDashboardCache(localStorage);
+              await forgetRing(ring.serial);
+              session.disconnect();
+              await onChange();
+            });
           }}
         >
           <span class="row-label">Forget ring</span>
