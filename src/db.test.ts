@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { commitBatch, eventsByTag } from './db';
+import { commitBatch, eventsByTag, forgetRing, getKv, setKv } from './db';
 import type { DecodedEvent } from './wasm';
 
 const ev = (tag: number, ts: number): DecodedEvent => ({ tag, name: 'meditation', timestamp: ts, body_hex: `${tag}-${ts}`, decoded: null });
@@ -23,5 +23,14 @@ describe('eventsByTag', () => {
     await commitBatch('S', [ev(25, 20)], 1);
     const got = await eventsByTag('S', [24, 25]);
     expect(got.map((e) => `${e.tag}-${e.ts}`)).toEqual(['24-10', '25-10', '25-20']);
+  });
+});
+
+describe('forgetRing', () => {
+  it('removes the cached summary kv entry for the ring', async () => {
+    await setKv('summary:gone', { nights: [], days: [], hrSeries: [], metSeries: [], undated: 0, anchored: false });
+    expect(await getKv('summary:gone')).toBeDefined();
+    await forgetRing('gone');
+    expect(await getKv('summary:gone')).toBeUndefined();
   });
 });

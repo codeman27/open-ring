@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clearDashboardCache, readDashboardCache, writeDashboardCache } from './dashboardCache';
 import { activityScore, readinessScore, sleepScore } from './scores';
 import type { Summary } from './timeline';
+import type { RingRecord } from './db';
 
 function storage() {
   const data = new Map<string, string>();
@@ -33,9 +34,13 @@ describe('dashboard cache', () => {
       anchored: true,
     };
     const sync = { serial: 'ring', cursor: 1, lastSyncUnix: 1 };
-    writeDashboardCache(store, summary, sync);
+    const ring: RingRecord = { serial: 'ring-serial', keyHex: 'deadbeef', deviceName: 'Our Ring', pairedAt: 1, keyBackedUp: false };
+    writeDashboardCache(store, summary, sync, ring);
     const saved = readDashboardCache(store)!;
     expect(saved.sync).toEqual(sync);
+    expect(saved.ring).toEqual({ serial: 'ring-serial', deviceName: 'Our Ring', keyBackedUp: false });
+    const raw = store.getItem('open-ring:dashboard-v1')!;
+    expect(raw).not.toContain(ring.keyHex);
     expect(sleepScore(saved.summary.nights)).toEqual(sleepScore(summary.nights));
     expect(readinessScore(saved.summary.nights, saved.summary.days)).toEqual(readinessScore(summary.nights, summary.days));
     expect(activityScore(saved.summary.days, '2026-12-04')).toEqual(activityScore(summary.days, '2026-12-04'));
@@ -59,7 +64,7 @@ describe('dashboard cache', () => {
     store.setItem('open-ring:dashboard-v1', 'old');
     const denied = { ...store, setItem: () => { throw new Error('quota'); } };
     const empty: Summary = { nights: [], days: [], hrSeries: [], metSeries: [], undated: 0, anchored: false };
-    expect(() => writeDashboardCache(denied, empty, { serial: 'ring', cursor: 0 })).toThrow('quota');
+    expect(() => writeDashboardCache(denied, empty, { serial: 'ring', cursor: 0 }, { serial: 'ring', keyHex: 'ab', pairedAt: 0 })).toThrow('quota');
     expect(readDashboardCache(store)).toBeNull();
   });
 });

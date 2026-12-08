@@ -1,11 +1,18 @@
-import type { SyncState } from './db';
+import type { RingRecord, SyncState } from './db';
 import type { Summary } from './timeline';
 
 const KEY = 'open-ring:dashboard-v1';
 
+export interface CachedRing {
+  serial: string;
+  deviceName?: string;
+  keyBackedUp?: boolean;
+}
+
 export interface DashboardCache {
   summary: Summary;
   sync: SyncState;
+  ring: CachedRing;
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -44,7 +51,15 @@ function validDashboard(value: unknown): value is DashboardCache {
         typeof value.summary.battery.pct === 'number' && typeof value.summary.battery.unix === 'number')) &&
       typeof value.summary.undated === 'number' && typeof value.summary.anchored === 'boolean' &&
       typeof value.sync.serial === 'string' && typeof value.sync.cursor === 'number' &&
-      optionalNumber(value.sync.lastSyncUnix) && optionalNumber(value.sync.newestTs);
+      optionalNumber(value.sync.lastSyncUnix) && optionalNumber(value.sync.newestTs) &&
+      validRing(value.ring);
+}
+
+function validRing(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.serial !== 'string') return false;
+  if (value.deviceName !== undefined && typeof value.deviceName !== 'string') return false;
+  if (value.keyBackedUp !== undefined && typeof value.keyBackedUp !== 'boolean') return false;
+  return true;
 }
 
 export function readDashboardCache(storage: StorageLike): DashboardCache | null {
@@ -57,7 +72,7 @@ export function readDashboardCache(storage: StorageLike): DashboardCache | null 
   return value;
 }
 
-export function writeDashboardCache(storage: StorageLike, summary: Summary, sync: SyncState): void {
+export function writeDashboardCache(storage: StorageLike, summary: Summary, sync: SyncState, ring: RingRecord): void {
   const compact: Summary = {
     ...summary,
     nights: summary.nights.map(({ hrSeries: _hr, hrvSeries: _hrv, stages, ...night }) => ({
@@ -67,8 +82,13 @@ export function writeDashboardCache(storage: StorageLike, summary: Summary, sync
     hrSeries: [],
     metSeries: [],
   };
+  const cachedRing: CachedRing = {
+    serial: ring.serial,
+    ...(ring.deviceName !== undefined ? { deviceName: ring.deviceName } : {}),
+    ...(ring.keyBackedUp !== undefined ? { keyBackedUp: ring.keyBackedUp } : {}),
+  };
   try {
-    storage.setItem(KEY, JSON.stringify({ summary: compact, sync }));
+    storage.setItem(KEY, JSON.stringify({ summary: compact, sync, ring: cachedRing }));
   } catch (e) {
     try {
       storage.removeItem(KEY);

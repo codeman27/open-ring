@@ -82,9 +82,12 @@ Chrome.
    (`oura --key-file oura-<serial>.key sync`).
 4. **Sync** whenever you open the app. The ring buffers several days of history.
 
-After the first load, a compact local copy of the Today stats is shown at startup
-while the full history is restored from IndexedDB. It contains no ring key and is
-removed when the ring is forgotten. The stats update when restoration completes.
+After the first load the app opens straight to the dashboard and every tab is
+navigable immediately: a compact snapshot (localStorage, no ring key) paints the
+first frame, the last full summary (IndexedDB) fills in tab detail, and the history
+is re-summarized in a Web Worker (`src/summaryWorker.ts`) so the UI never blocks.
+Ring actions (sync, measure, Ring tab) unlock once the stored ring has loaded.
+Both snapshots are removed when the ring is forgotten.
 
 Exercise details, ring settings and the Today sleep shortcut participate in browser
 history. Android's native edge-swipe/back gesture (or the browser Back button)

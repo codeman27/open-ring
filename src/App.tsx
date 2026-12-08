@@ -5,13 +5,12 @@ import { AuthError } from './client';
 import {
   activeRing,
   eventCounts,
-  eventsByTag,
   exportAll,
   forgetRing,
+  getKv,
   latestReading,
   resetCursor,
   saveRing,
-  syncState,
   type RingRecord,
   type SyncState,
 } from './db';
@@ -26,7 +25,8 @@ import {
   syncRing,
   type ProbeResult,
 } from './session';
-import { RingClock, SUMMARY_TAGS, baseline, currentNight, currentNights, dayKey, summarize, type Baseline, type Night, type Summary } from './timeline';
+import { baseline, currentNight, currentNights, dayKey, type Baseline, type Night, type Summary } from './timeline';
+import { loadSummaryOffThread } from './summaryClient';
 import { initialLoadGate, refreshOutcome } from './loadState';
 import { clearDashboardCache, readDashboardCache, writeDashboardCache } from './dashboardCache';
 import { AreaChart, Gauge, RangeBar } from './charts';
@@ -119,8 +119,8 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [sync, setSync] = useState<SyncState | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(cachedDashboard.data?.summary ?? null);
+  const [sync, setSync] = useState<SyncState | null>(cachedDashboard.data?.sync ?? null);
   const [battery, setBattery] = useState<number | undefined>();
   const [connected, setConnected] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -185,13 +185,18 @@ export function App() {
         return;
       }
       try {
-        const [events, s, b] = await Promise.all([eventsByTag(r.serial, SUMMARY_TAGS), syncState(r.serial), latestReading(r.serial, 'battery')]);
-        setSync(s);
-        setBattery(b?.value);
-        const nextSummary = summarize(events, RingClock.fromEvents(events, s));
-        setSummary(nextSummary);
         try {
-          writeDashboardCache(localStorage, nextSummary, s);
+          const cached = await getKv<Summary>(`summary:${r.serial}`);
+          if (cached) setSummary(cached);
+        } catch (e) {
+          // Fast-path cache only; ignore failures.
+        }
+        const [loaded, b] = await Promise.all([loadSummaryOffThread(r.serial), latestReading(r.serial, 'battery')]);
+        setSync(loaded.sync);
+        setBattery(b?.value);
+        setSummary(loaded.summary);
+        try {
+          writeDashboardCache(localStorage, loaded.summary, loaded.sync, r);
           setCacheError(null);
         } catch (e) {
           setCacheError(`Couldn't save dashboard for next time: ${errText(e)}`);
@@ -253,32 +258,6 @@ export function App() {
     });
 
   const gate = initialLoadGate(initialLoading, initialError);
-  if (gate === 'loading') {
-    return (
-      <div class="app">
-        <div class="sticky">
-          <header class="top">
-            <div>
-              <p class="eyebrow">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-              <h1>{greeting()}</h1>
-            </div>
-          </header>
-          {cacheError && <div class="banner error">{cacheError}</div>}
-        </div>
-        <main aria-busy="true">
-          {cachedDashboard.data ? (
-            <>
-              <p class="muted small" role="status">Showing saved stats while restoring your data…</p>
-              <Today summary={cachedDashboard.data.summary} sync={cachedDashboard.data.sync} ring={undefined} run={run} disabled restoring onSync={() => {}} onOpenSleep={() => {}} tempUnit={tempUnit} />
-            </>
-          ) : (
-            <p class="muted" role="status">Restoring saved stats…</p>
-          )}
-          <p class="version">Open Ring {versionLabel()}</p>
-        </main>
-      </div>
-    );
-  }
   if (gate === 'error') {
     return (
       <div class="app loading" role="alert" aria-live="assertive">
@@ -292,6 +271,8 @@ export function App() {
   }
   const disabled = !!busy || !!support;
   const syncing = !!busy && !!ring;
+  const cachedRing = cachedDashboard.data?.ring;
+  const paired = ring ? true : ring === undefined && !!cachedRing;
 
   return (
     <div class="app">
@@ -299,9 +280,9 @@ export function App() {
         <header class="top">
           <div>
             <p class="eyebrow">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-            <h1>{ring ? (tab === 'today' ? greeting() : tab === 'sleep' ? 'Sleep' : tab === 'exercise' ? 'Exercise' : tab === 'trends' ? 'Trends' : 'Your ring') : 'Open Ring'}</h1>
+            <h1>{paired ? (tab === 'today' ? greeting() : tab === 'sleep' ? 'Sleep' : tab === 'exercise' ? 'Exercise' : tab === 'trends' ? 'Trends' : 'Your ring') : 'Open Ring'}</h1>
           </div>
-          {ring && (
+          {paired && (
             <div class="top-actions">
               <button
                 class={`pill ${connected ? 'pill-live' : ''} ${tab === 'ring' ? 'active' : ''}`}
@@ -312,7 +293,7 @@ export function App() {
                 <RingIcon size={16} />
                 {battery !== undefined && <span>{battery}%</span>}
               </button>
-              <button class={`icon-btn ${syncing ? 'spin' : ''}`} disabled={disabled} onClick={doSync} aria-label="Sync now">
+              <button class={`icon-btn ${syncing ? 'spin' : ''}`} disabled={disabled || !ring} onClick={doSync} aria-label="Sync now">
                 <SyncIcon size={20} />
               </button>
             </div>
@@ -336,6 +317,11 @@ export function App() {
                 Cancel
               </button>
             )}
+          </div>
+        )}
+        {initialLoading && !busy && (
+          <div class="banner busy">
+            <span class="spinner" /> <span class="grow">Updating…</span>
           </div>
         )}
         {error && (
@@ -366,18 +352,21 @@ export function App() {
       </div>
 
       <main>
-        {!ring && <Onboarding run={run} disabled={disabled} onPaired={refresh} />}
-        {ring && tab === 'today' && <Today summary={summary} sync={sync} ring={ring} run={run} disabled={disabled} onSync={doSync} onOpenSleep={() => openTab('sleep')} tempUnit={tempUnit} />}
-        {ring && tab === 'sleep' && <SleepTab summary={summary} />}
-        {ring && tab === 'exercise' && <ExerciseTab summary={summary} selected={route.exerciseId} onSelect={openExercise} onBack={back} />}
-        {ring && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} onTempUnitChange={setTempUnit} />}
-        {ring && tab === 'ring' && (
+        {ring === null && <Onboarding run={run} disabled={disabled} onPaired={refresh} />}
+        {ring === undefined && !cachedRing && <p class="muted" role="status">Loading…</p>}
+        {paired && tab === 'today' && <Today summary={summary} sync={sync} ring={ring ?? undefined} run={run} disabled={disabled || !ring} onSync={doSync} onOpenSleep={() => openTab('sleep')} tempUnit={tempUnit} />}
+        {paired && tab === 'sleep' && <SleepTab summary={summary} />}
+        {paired && tab === 'exercise' && <ExerciseTab summary={summary} selected={route.exerciseId} onSelect={openExercise} onBack={back} />}
+        {paired && tab === 'trends' && <Trends summary={summary} tempUnit={tempUnit} onTempUnitChange={setTempUnit} />}
+        {paired && tab === 'ring' && (ring ? (
           <RingTab ring={ring} sync={sync} battery={battery} connected={connected} run={run} disabled={disabled} onChange={refresh} />
-        )}
+        ) : (
+          <p class="muted">Loading ring…</p>
+        ))}
         <p class="version">Open Ring {versionLabel()}</p>
       </main>
 
-      {ring && (
+      {paired && (
         <nav class="tabs">
           {(
             [
@@ -650,7 +639,6 @@ function Today({
   onSync,
   onOpenSleep,
   tempUnit,
-  restoring = false,
 }: {
   summary: Summary | null;
   sync: SyncState | null;
@@ -660,7 +648,6 @@ function Today({
   onSync: () => void;
   onOpenSleep: () => void;
   tempUnit: TempUnit;
-  restoring?: boolean;
 }) {
   const [live, setLive] = useState<number | null>(null);
   const [measuring, setMeasuring] = useState(false);
@@ -709,7 +696,7 @@ function Today({
     <>
       <ReadinessHero readiness={scores.readiness} bubbles={bubbles} seed={night?.key ?? today} />
 
-      <section class={`card hero${restoring ? '' : ' tappable'}`} role={restoring ? undefined : 'button'} tabIndex={restoring ? undefined : 0} onClick={restoring ? undefined : onOpenSleep} onKeyDown={restoring ? undefined : (e) => e.key === 'Enter' && onOpenSleep()}>
+      <section class="card hero tappable" role="button" tabIndex={0} onClick={onOpenSleep} onKeyDown={(e) => e.key === 'Enter' && onOpenSleep()}>
         <div class="hero-label">
           <MoonIcon size={16} /> Last night <ChevronIcon size={14} />
         </div>

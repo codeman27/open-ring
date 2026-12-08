@@ -188,6 +188,7 @@ export async function forgetRing(serial: string): Promise<void> {
     c = await c.continue();
   }
   if ((await tx.objectStore('kv').get('activeSerial')) === serial) await tx.objectStore('kv').delete('activeSerial');
+  await tx.objectStore('kv').delete(`summary:${serial}`);
   await tx.done;
 }
 
